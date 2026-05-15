@@ -6,6 +6,8 @@
 .pub-cache/
 .pub/
 build/
+flutter_web_*.log
+web_server_*.log
 
 # IDE
 .idea/
@@ -15,4 +17,3 @@ build/
 # OS
 .DS_Store
 Thumbs.db
-
