@@ -1,4 +1,4 @@
-package com.example.salon_kucing
+package com.pawsandglow.salonkucing
 
 import io.flutter.embedding.android.FlutterActivity
 
