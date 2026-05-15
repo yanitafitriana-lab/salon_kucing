@@ -31,18 +31,15 @@ class AppTheme {
   static const success = Color(0xFF88A47C);
 
   static ThemeData get light {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: primary,
-      brightness: Brightness.light,
-      primary: primaryDeep,
-      secondary: secondary,
-      surface: surface,
-      error: const Color(0xFFBA1A1A),
-    );
-
     return ThemeData(
       useMaterial3: true,
-      colorScheme: colorScheme,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: primary,
+        brightness: Brightness.light,
+        primary: primaryDeep,
+        secondary: secondary,
+        surface: surface,
+      ),
       scaffoldBackgroundColor: surface,
       fontFamily: 'Plus Jakarta Sans',
       textTheme: const TextTheme(
@@ -70,16 +67,9 @@ class AppTheme {
           fontWeight: FontWeight.w700,
           color: charcoal,
         ),
-        bodyLarge: TextStyle(
-          fontSize: 18,
-          height: 1.55,
-          fontWeight: FontWeight.w400,
-          color: charcoal,
-        ),
         bodyMedium: TextStyle(
           fontSize: 16,
           height: 1.5,
-          fontWeight: FontWeight.w400,
           color: muted,
         ),
         labelLarge: TextStyle(
@@ -99,24 +89,21 @@ class AppTheme {
         backgroundColor: surface,
         foregroundColor: charcoal,
         elevation: 0,
-        centerTitle: false,
       ),
       cardTheme: CardThemeData(
         elevation: 0,
         color: Colors.white,
+        margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(32),
           side: const BorderSide(color: outline),
         ),
-        margin: EdgeInsets.zero,
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: container,
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 18,
-          vertical: 16,
-        ),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(999),
           borderSide: BorderSide.none,
@@ -137,8 +124,6 @@ class AppTheme {
           minimumSize: const Size.fromHeight(52),
           shape: const StadiumBorder(),
           textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-          elevation: 0,
-          shadowColor: const Color(0x145C3D2E),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
@@ -177,16 +162,132 @@ class GroomingShell extends StatefulWidget {
 
 class _GroomingShellState extends State<GroomingShell> {
   int _index = 0;
+  int _bookingSequence = 2418;
+  String _activeFilter = 'Semua';
 
-  final _pages = const [
-    HomePage(),
-    ServicesPage(),
-    BookingsPage(),
-    ProfilePage(),
+  final List<CatProfile> _cats = [
+    const CatProfile(
+      name: 'Mochi',
+      breed: 'British Shorthair',
+      detail: '4 tahun, 4.8 kg, mudah cemas saat hair dryer.',
+      icon: Icons.pets_rounded,
+    ),
+    const CatProfile(
+      name: 'Cleo',
+      breed: 'Domestic Long Hair',
+      detail: '2 tahun, 3.9 kg, perlu extra combing di area ekor.',
+      icon: Icons.favorite_rounded,
+    ),
   ];
+
+  final List<Reservation> _reservations = [
+    Reservation(
+      id: 'PG-2418',
+      catName: 'Mochi',
+      service: groomingServices.first,
+      date: 'Sabtu, 18 Mei 2026',
+      time: '10:00 - 12:00 WIB',
+      groomer: 'Rani',
+      status: BookingStatus.confirmed,
+    ),
+  ];
+
+  Reservation? get _activeReservation =>
+      _reservations.isEmpty ? null : _reservations.last;
+
+  void _showSnack(String message) {
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  void _goToTab(int index) {
+    setState(() => _index = index);
+  }
+
+  void _setFilter(String filter) {
+    setState(() {
+      _activeFilter = filter;
+      _index = 1;
+    });
+  }
+
+  Future<void> _openBookingSheet([GroomingService? initialService]) async {
+    final reservation = await showModalBottomSheet<ReservationDraft>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => BookingSheet(
+        cats: _cats,
+        initialService: initialService ?? groomingServices.first,
+      ),
+    );
+
+    if (reservation == null) return;
+
+    setState(() {
+      _bookingSequence += 1;
+      _reservations.add(
+        Reservation(
+          id: 'PG-$_bookingSequence',
+          catName: reservation.catName,
+          service: reservation.service,
+          date: reservation.date,
+          time: reservation.time,
+          groomer: reservation.groomer,
+          note: reservation.note,
+          status: BookingStatus.waiting,
+        ),
+      );
+      _index = 2;
+    });
+    _showSnack('Booking ${reservation.service.title} berhasil dibuat.');
+  }
+
+  Future<void> _openCatDialog() async {
+    final cat = await showDialog<CatProfile>(
+      context: context,
+      builder: (context) => const CatDialog(),
+    );
+
+    if (cat == null) return;
+
+    setState(() => _cats.add(cat));
+    _showSnack('Data ${cat.name} berhasil ditambahkan.');
+  }
+
+  void _advanceBooking() {
+    final reservation = _activeReservation;
+    if (reservation == null) return;
+
+    setState(() => reservation.status = reservation.status.next);
+    _showSnack('Status booking menjadi ${reservation.status.label}.');
+  }
 
   @override
   Widget build(BuildContext context) {
+    final pages = [
+      HomePage(
+        reservation: _activeReservation,
+        onBook: () => _openBookingSheet(),
+        onServices: () => _goToTab(1),
+        onViewAll: () => _goToTab(1),
+        onSelectService: _openBookingSheet,
+      ),
+      ServicesPage(
+        activeFilter: _activeFilter,
+        onFilterChanged: _setFilter,
+        onSelectService: _openBookingSheet,
+      ),
+      BookingsPage(
+        reservation: _activeReservation,
+        onNewBooking: () => _openBookingSheet(),
+        onAdvance: _advanceBooking,
+      ),
+      ProfilePage(cats: _cats, onAddCat: _openCatDialog),
+    ];
+
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 20,
@@ -194,16 +295,20 @@ class _GroomingShellState extends State<GroomingShell> {
         actions: [
           IconButton(
             tooltip: 'Notifikasi',
-            onPressed: () {},
+            onPressed: () => _showSnack(
+              _activeReservation == null
+                  ? 'Belum ada notifikasi booking.'
+                  : 'Booking ${_activeReservation!.id} berstatus ${_activeReservation!.status.label}.',
+            ),
             icon: const Icon(Icons.notifications_none_rounded),
           ),
           const SizedBox(width: 12),
         ],
       ),
-      body: SafeArea(child: _pages[_index]),
+      body: SafeArea(child: pages[_index]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
-        onDestinationSelected: (value) => setState(() => _index = value),
+        onDestinationSelected: _goToTab,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
@@ -231,71 +336,21 @@ class _GroomingShellState extends State<GroomingShell> {
   }
 }
 
-class BrandMark extends StatelessWidget {
-  const BrandMark({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 42,
-          height: 42,
-          decoration: const BoxDecoration(
-            color: AppTheme.accent,
-            shape: BoxShape.circle,
-          ),
-          child: const Icon(Icons.pets_rounded, color: AppTheme.primaryDeep),
-        ),
-        const SizedBox(width: 10),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Paws & Glow', style: Theme.of(context).textTheme.titleMedium),
-            Text('Cat Grooming', style: Theme.of(context).textTheme.labelSmall),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-class ResponsivePage extends StatelessWidget {
-  const ResponsivePage({super.key, required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final horizontalPadding = constraints.maxWidth >= 900 ? 40.0 : 20.0;
-
-        return SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(
-            horizontalPadding,
-            8,
-            horizontalPadding,
-            28,
-          ),
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1200),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: children,
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
 class HomePage extends StatelessWidget {
-  const HomePage({super.key});
+  const HomePage({
+    super.key,
+    required this.reservation,
+    required this.onBook,
+    required this.onServices,
+    required this.onViewAll,
+    required this.onSelectService,
+  });
+
+  final Reservation? reservation;
+  final VoidCallback onBook;
+  final VoidCallback onServices;
+  final VoidCallback onViewAll;
+  final ValueChanged<GroomingService> onSelectService;
 
   @override
   Widget build(BuildContext context) {
@@ -309,29 +364,690 @@ class HomePage extends StatelessWidget {
           children: [
             SizedBox(
               width: isWide ? 560 : double.infinity,
-              child: const HeroPanel(),
+              child: HeroPanel(onBook: onBook, onServices: onServices),
             ),
             SizedBox(
               width: isWide ? 360 : double.infinity,
-              child: const ReservationTicket(),
+              child: ReservationTicket(reservation: reservation),
             ),
           ],
         ),
         const SizedBox(height: 40),
-        const SectionHeader(title: 'Paket favorit', action: 'Lihat semua'),
+        SectionHeader(
+          title: 'Paket favorit',
+          action: 'Lihat semua',
+          onAction: onViewAll,
+        ),
         const SizedBox(height: 16),
-        const ServiceGrid(limit: 3),
+        ServiceGrid(limit: 3, onSelectService: onSelectService),
         const SizedBox(height: 40),
         const SectionHeader(title: 'Langkah reservasi'),
         const SizedBox(height: 16),
-        const BookingSteps(),
+        BookingSteps(status: reservation?.status ?? BookingStatus.waiting),
       ],
     );
   }
 }
 
+class ServicesPage extends StatelessWidget {
+  const ServicesPage({
+    super.key,
+    required this.activeFilter,
+    required this.onFilterChanged,
+    required this.onSelectService,
+  });
+
+  final String activeFilter;
+  final ValueChanged<String> onFilterChanged;
+  final ValueChanged<GroomingService> onSelectService;
+
+  @override
+  Widget build(BuildContext context) {
+    final services = activeFilter == 'Semua'
+        ? groomingServices
+        : groomingServices
+            .where((service) => service.tags.contains(activeFilter))
+            .toList();
+
+    return ResponsivePage(
+      children: [
+        const PageIntro(
+          eyebrow: 'Services',
+          title: 'Pilih perawatan terbaik',
+          body:
+              'Semua layanan dirancang untuk menjaga bulu, kulit, kuku, dan kenyamanan kucing selama proses grooming.',
+        ),
+        const SizedBox(height: 22),
+        ServiceFilters(activeFilter: activeFilter, onChanged: onFilterChanged),
+        const SizedBox(height: 28),
+        ServiceGrid(services: services, onSelectService: onSelectService),
+      ],
+    );
+  }
+}
+
+class BookingsPage extends StatelessWidget {
+  const BookingsPage({
+    super.key,
+    required this.reservation,
+    required this.onNewBooking,
+    required this.onAdvance,
+  });
+
+  final Reservation? reservation;
+  final VoidCallback onNewBooking;
+  final VoidCallback onAdvance;
+
+  @override
+  Widget build(BuildContext context) {
+    return ResponsivePage(
+      children: [
+        const PageIntro(
+          eyebrow: 'Bookings',
+          title: 'Reservasi aktif',
+          body:
+              'Pantau status booking, jadwal datang, dan estimasi selesai grooming.',
+        ),
+        const SizedBox(height: 22),
+        ReservationTicket(reservation: reservation),
+        const SizedBox(height: 24),
+        if (reservation == null)
+          FilledButton.icon(
+            onPressed: onNewBooking,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Buat Booking'),
+          )
+        else ...[
+          BookingTimeline(status: reservation!.status),
+          const SizedBox(height: 18),
+          FilledButton.icon(
+            onPressed:
+                reservation!.status == BookingStatus.done ? null : onAdvance,
+            icon: const Icon(Icons.arrow_upward_rounded),
+            label: Text(
+              reservation!.status == BookingStatus.done
+                  ? 'Booking Selesai'
+                  : 'Update Status',
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class ProfilePage extends StatelessWidget {
+  const ProfilePage({super.key, required this.cats, required this.onAddCat});
+
+  final List<CatProfile> cats;
+  final VoidCallback onAddCat;
+
+  @override
+  Widget build(BuildContext context) {
+    return ResponsivePage(
+      children: [
+        const PageIntro(
+          eyebrow: 'Profile',
+          title: 'Data kucing',
+          body:
+              'Simpan data kucing agar groomer tahu kebutuhan dan catatan khusus sebelum layanan dimulai.',
+        ),
+        const SizedBox(height: 22),
+        Wrap(
+          spacing: 18,
+          runSpacing: 18,
+          children: [
+            for (final cat in cats) CatProfileCard(cat: cat),
+          ],
+        ),
+        const SizedBox(height: 24),
+        FilledButton.icon(
+          onPressed: onAddCat,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Tambah Data Kucing'),
+        ),
+      ],
+    );
+  }
+}
+
+class BookingSheet extends StatefulWidget {
+  const BookingSheet({
+    super.key,
+    required this.cats,
+    required this.initialService,
+  });
+
+  final List<CatProfile> cats;
+  final GroomingService initialService;
+
+  @override
+  State<BookingSheet> createState() => _BookingSheetState();
+}
+
+class _BookingSheetState extends State<BookingSheet> {
+  final _noteController = TextEditingController();
+  late String _catName = widget.cats.first.name;
+  late GroomingService _service = widget.initialService;
+  String _date = 'Sabtu, 18 Mei 2026';
+  String _time = '10:00 - 12:00 WIB';
+  String _groomer = 'Rani';
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.only(
+        left: 20,
+        right: 20,
+        top: 20,
+        bottom: MediaQuery.viewInsetsOf(context).bottom + 24,
+      ),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(36)),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Buat Reservasi',
+                style: Theme.of(context).textTheme.headlineMedium),
+            const SizedBox(height: 18),
+            DropdownButtonFormField<GroomingService>(
+              initialValue: _service,
+              decoration: const InputDecoration(labelText: 'Layanan'),
+              items: [
+                for (final service in groomingServices)
+                  DropdownMenuItem(value: service, child: Text(service.title)),
+              ],
+              onChanged: (value) =>
+                  setState(() => _service = value ?? _service),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _catName,
+              decoration: const InputDecoration(labelText: 'Kucing'),
+              items: [
+                for (final cat in widget.cats)
+                  DropdownMenuItem(value: cat.name, child: Text(cat.name)),
+              ],
+              onChanged: (value) =>
+                  setState(() => _catName = value ?? _catName),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _date,
+              decoration: const InputDecoration(labelText: 'Tanggal'),
+              items: const [
+                DropdownMenuItem(
+                    value: 'Sabtu, 18 Mei 2026',
+                    child: Text('Sabtu, 18 Mei 2026')),
+                DropdownMenuItem(
+                    value: 'Minggu, 19 Mei 2026',
+                    child: Text('Minggu, 19 Mei 2026')),
+                DropdownMenuItem(
+                    value: 'Senin, 20 Mei 2026',
+                    child: Text('Senin, 20 Mei 2026')),
+              ],
+              onChanged: (value) => setState(() => _date = value ?? _date),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _time,
+              decoration: const InputDecoration(labelText: 'Jam'),
+              items: const [
+                DropdownMenuItem(
+                    value: '09:00 - 11:00 WIB',
+                    child: Text('09:00 - 11:00 WIB')),
+                DropdownMenuItem(
+                    value: '10:00 - 12:00 WIB',
+                    child: Text('10:00 - 12:00 WIB')),
+                DropdownMenuItem(
+                    value: '13:00 - 15:00 WIB',
+                    child: Text('13:00 - 15:00 WIB')),
+              ],
+              onChanged: (value) => setState(() => _time = value ?? _time),
+            ),
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _groomer,
+              decoration: const InputDecoration(labelText: 'Groomer'),
+              items: const [
+                DropdownMenuItem(value: 'Rani', child: Text('Rani')),
+                DropdownMenuItem(value: 'Dimas', child: Text('Dimas')),
+                DropdownMenuItem(value: 'Naya', child: Text('Naya')),
+              ],
+              onChanged: (value) =>
+                  setState(() => _groomer = value ?? _groomer),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _noteController,
+              decoration: const InputDecoration(labelText: 'Catatan khusus'),
+            ),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: () {
+                Navigator.of(context).pop(
+                  ReservationDraft(
+                    catName: _catName,
+                    service: _service,
+                    date: _date,
+                    time: _time,
+                    groomer: _groomer,
+                    note: _noteController.text.trim(),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.check_rounded),
+              label: const Text('Konfirmasi Booking'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class CatDialog extends StatefulWidget {
+  const CatDialog({super.key});
+
+  @override
+  State<CatDialog> createState() => _CatDialogState();
+}
+
+class _CatDialogState extends State<CatDialog> {
+  final _nameController = TextEditingController();
+  final _breedController = TextEditingController();
+  final _detailController = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _breedController.dispose();
+    _detailController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(32)),
+      title: const Text('Tambah Data Kucing'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: _nameController,
+              decoration: const InputDecoration(labelText: 'Nama kucing'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _breedController,
+              decoration: const InputDecoration(labelText: 'Ras'),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _detailController,
+              decoration: const InputDecoration(labelText: 'Detail'),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final name = _nameController.text.trim();
+            final breed = _breedController.text.trim();
+            final detail = _detailController.text.trim();
+            if (name.isEmpty || breed.isEmpty || detail.isEmpty) return;
+
+            Navigator.of(context).pop(
+              CatProfile(
+                name: name,
+                breed: breed,
+                detail: detail,
+                icon: Icons.pets_rounded,
+              ),
+            );
+          },
+          child: const Text('Simpan'),
+        ),
+      ],
+    );
+  }
+}
+
+class ReservationTicket extends StatelessWidget {
+  const ReservationTicket({super.key, required this.reservation});
+
+  final Reservation? reservation;
+
+  @override
+  Widget build(BuildContext context) {
+    final item = reservation;
+
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(40),
+        border: Border.all(color: AppTheme.outline),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x145C3D2E),
+            blurRadius: 30,
+            offset: Offset(0, 10),
+          ),
+        ],
+      ),
+      child: item == null
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const PillLabel(
+                    icon: Icons.info_rounded, label: 'Belum ada booking'),
+                const SizedBox(height: 18),
+                Text('Tiket reservasi akan muncul di sini.',
+                    style: Theme.of(context).textTheme.headlineMedium),
+                const SizedBox(height: 8),
+                Text('Pilih paket grooming untuk membuat booking baru.',
+                    style: Theme.of(context).textTheme.bodyMedium),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    PillLabel(
+                        icon: Icons.verified_rounded, label: item.status.label),
+                    Text(
+                      '#${item.id}',
+                      style: const TextStyle(
+                        color: AppTheme.primaryDeep,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 22),
+                Text(item.catName,
+                    style: Theme.of(context).textTheme.headlineMedium),
+                const SizedBox(height: 4),
+                Text(item.service.title,
+                    style: Theme.of(context).textTheme.bodyMedium),
+                if (item.note.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  SmallTag(label: item.note),
+                ],
+                const SizedBox(height: 20),
+                const Divider(color: AppTheme.outline),
+                const SizedBox(height: 20),
+                TicketRow(icon: Icons.calendar_today_rounded, label: item.date),
+                const SizedBox(height: 12),
+                TicketRow(icon: Icons.schedule_rounded, label: item.time),
+                const SizedBox(height: 12),
+                TicketRow(
+                    icon: Icons.person_rounded,
+                    label: 'Groomer: ${item.groomer}'),
+                const SizedBox(height: 22),
+                Container(
+                  height: 84,
+                  decoration: BoxDecoration(
+                    color: AppTheme.container,
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: const Center(
+                    child: Icon(Icons.qr_code_2_rounded,
+                        size: 56, color: AppTheme.secondary),
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+}
+
+class BookingTimeline extends StatelessWidget {
+  const BookingTimeline({super.key, required this.status});
+
+  final BookingStatus status;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(22),
+        child: Column(
+          children: [
+            for (var i = 0; i < BookingStatus.values.length; i++) ...[
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    i <= status.index
+                        ? Icons.check_circle_rounded
+                        : Icons.circle_outlined,
+                    color:
+                        i <= status.index ? AppTheme.success : AppTheme.outline,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(BookingStatus.values[i].label,
+                            style: Theme.of(context).textTheme.titleMedium),
+                        const SizedBox(height: 4),
+                        Text(BookingStatus.values[i].description,
+                            style: Theme.of(context).textTheme.bodyMedium),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (i != BookingStatus.values.length - 1)
+                const Padding(
+                  padding: EdgeInsets.only(left: 11, top: 8, bottom: 8),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: SizedBox(
+                      height: 24,
+                      child: VerticalDivider(
+                          color: AppTheme.outline, thickness: 1.5),
+                    ),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ServiceFilters extends StatelessWidget {
+  const ServiceFilters({
+    super.key,
+    required this.activeFilter,
+    required this.onChanged,
+  });
+
+  final String activeFilter;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    const filters = [
+      'Semua',
+      'Basic',
+      'Medis',
+      'Express',
+      'Bulu panjang',
+      'Senior',
+      'Kitten'
+    ];
+
+    return Wrap(
+      spacing: 10,
+      runSpacing: 10,
+      children: [
+        for (final item in filters)
+          FilterChip(
+            label: Text(item),
+            selected: activeFilter == item,
+            onSelected: (_) => onChanged(item),
+            selectedColor: AppTheme.primary,
+            backgroundColor: AppTheme.container,
+            checkmarkColor: Colors.white,
+            labelStyle: TextStyle(
+              color: activeFilter == item ? Colors.white : AppTheme.muted,
+              fontWeight: FontWeight.w700,
+            ),
+            shape:
+                const StadiumBorder(side: BorderSide(color: AppTheme.outline)),
+          ),
+      ],
+    );
+  }
+}
+
+class ServiceGrid extends StatelessWidget {
+  const ServiceGrid({
+    super.key,
+    this.limit,
+    this.services,
+    required this.onSelectService,
+  });
+
+  final int? limit;
+  final List<GroomingService>? services;
+  final ValueChanged<GroomingService> onSelectService;
+
+  @override
+  Widget build(BuildContext context) {
+    final source = services ?? groomingServices;
+    final visibleServices =
+        limit == null ? source : source.take(limit!).toList();
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 980
+            ? 3
+            : constraints.maxWidth >= 640
+                ? 2
+                : 1;
+        final itemWidth = (constraints.maxWidth - (columns - 1) * 18) / columns;
+
+        return Wrap(
+          spacing: 18,
+          runSpacing: 18,
+          children: [
+            for (final service in visibleServices)
+              SizedBox(
+                width: itemWidth,
+                child: ServiceCard(
+                  service: service,
+                  onSelect: () => onSelectService(service),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class ServiceCard extends StatelessWidget {
+  const ServiceCard({super.key, required this.service, required this.onSelect});
+
+  final GroomingService service;
+  final VoidCallback onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(32),
+        onTap: onSelect,
+        child: Padding(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  SoftIcon(icon: service.icon),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(service.title,
+                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(service.duration,
+                            style: Theme.of(context).textTheme.labelSmall),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 18),
+              Text(service.description,
+                  style: Theme.of(context).textTheme.bodyMedium),
+              const SizedBox(height: 18),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final tag in service.tags) SmallTag(label: tag)
+                ],
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      service.price,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            color: AppTheme.primaryDeep,
+                          ),
+                    ),
+                  ),
+                  IconButton.filled(
+                    tooltip: 'Pesan ${service.title}',
+                    onPressed: onSelect,
+                    icon: const Icon(Icons.arrow_forward_rounded),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class HeroPanel extends StatelessWidget {
-  const HeroPanel({super.key});
+  const HeroPanel({super.key, required this.onBook, required this.onServices});
+
+  final VoidCallback onBook;
+  final VoidCallback onServices;
 
   @override
   Widget build(BuildContext context) {
@@ -363,7 +1079,7 @@ class HeroPanel extends StatelessWidget {
               SizedBox(
                 width: 180,
                 child: FilledButton.icon(
-                  onPressed: () {},
+                  onPressed: onBook,
                   icon: const Icon(Icons.calendar_month_rounded),
                   label: const Text('Booking'),
                 ),
@@ -371,7 +1087,7 @@ class HeroPanel extends StatelessWidget {
               SizedBox(
                 width: 180,
                 child: OutlinedButton.icon(
-                  onPressed: () {},
+                  onPressed: onServices,
                   icon: const Icon(Icons.content_cut_rounded),
                   label: const Text('Layanan'),
                 ),
@@ -384,89 +1100,106 @@ class HeroPanel extends StatelessWidget {
   }
 }
 
-class ServicesPage extends StatelessWidget {
-  const ServicesPage({super.key});
+class BookingSteps extends StatelessWidget {
+  const BookingSteps({super.key, required this.status});
+
+  final BookingStatus status;
 
   @override
   Widget build(BuildContext context) {
-    return const ResponsivePage(
-      children: [
-        PageIntro(
-          eyebrow: 'Services',
-          title: 'Pilih perawatan terbaik',
-          body:
-              'Semua layanan dirancang untuk menjaga bulu, kulit, kuku, dan kenyamanan kucing selama proses grooming.',
-        ),
-        SizedBox(height: 22),
-        TemperamentChips(),
-        SizedBox(height: 28),
-        ServiceGrid(),
-      ],
-    );
-  }
-}
+    final steps = [
+      ('Pilih paket', Icons.spa_rounded, status.index >= 0),
+      ('Atur jadwal', Icons.calendar_month_rounded, status.index >= 1),
+      ('Isi data', Icons.pets_rounded, status.index >= 1),
+      ('Datang spa', Icons.check_circle_rounded, status.index >= 3),
+    ];
 
-class BookingsPage extends StatelessWidget {
-  const BookingsPage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const ResponsivePage(
-      children: [
-        PageIntro(
-          eyebrow: 'Bookings',
-          title: 'Reservasi aktif',
-          body:
-              'Pantau status booking, jadwal datang, dan estimasi selesai grooming.',
-        ),
-        SizedBox(height: 22),
-        ReservationTicket(),
-        SizedBox(height: 24),
-        BookingTimeline(),
-      ],
-    );
-  }
-}
-
-class ProfilePage extends StatelessWidget {
-  const ProfilePage({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ResponsivePage(
-      children: [
-        const PageIntro(
-          eyebrow: 'Profile',
-          title: 'Data kucing',
-          body:
-              'Simpan data kucing agar groomer tahu kebutuhan dan catatan khusus sebelum layanan dimulai.',
-        ),
-        const SizedBox(height: 22),
-        const Wrap(
-          spacing: 18,
-          runSpacing: 18,
+    return Card(
+      color: AppTheme.container,
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Wrap(
+          spacing: 14,
+          runSpacing: 14,
           children: [
-            CatProfileCard(
-              name: 'Mochi',
-              breed: 'British Shorthair',
-              detail: '4 tahun, 4.8 kg, mudah cemas saat hair dryer.',
-              icon: Icons.pets_rounded,
-            ),
-            CatProfileCard(
-              name: 'Cleo',
-              breed: 'Domestic Long Hair',
-              detail: '2 tahun, 3.9 kg, perlu extra combing di area ekor.',
-              icon: Icons.favorite_rounded,
-            ),
+            for (final step in steps)
+              SizedBox(
+                width: 180,
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      backgroundColor:
+                          step.$3 ? AppTheme.primaryDeep : Colors.white,
+                      foregroundColor:
+                          step.$3 ? Colors.white : AppTheme.secondary,
+                      child: Icon(step.$2, size: 20),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                        child: Text(step.$1,
+                            style: Theme.of(context).textTheme.labelLarge)),
+                  ],
+                ),
+              ),
           ],
         ),
-        const SizedBox(height: 24),
-        FilledButton.icon(
-          onPressed: null,
-          icon: const Icon(Icons.add_rounded),
-          label: const Text('Tambah Data Kucing'),
+      ),
+    );
+  }
+}
+
+class BrandMark extends StatelessWidget {
+  const BrandMark({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          decoration: const BoxDecoration(
+              color: AppTheme.accent, shape: BoxShape.circle),
+          child: const Icon(Icons.pets_rounded, color: AppTheme.primaryDeep),
+        ),
+        const SizedBox(width: 10),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Paws & Glow', style: Theme.of(context).textTheme.titleMedium),
+            Text('Cat Grooming', style: Theme.of(context).textTheme.labelSmall),
+          ],
         ),
       ],
+    );
+  }
+}
+
+class ResponsivePage extends StatelessWidget {
+  const ResponsivePage({super.key, required this.children});
+
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final horizontalPadding = constraints.maxWidth >= 900 ? 40.0 : 20.0;
+
+        return SingleChildScrollView(
+          padding:
+              EdgeInsets.fromLTRB(horizontalPadding, 8, horizontalPadding, 28),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 1200),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: children),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -499,10 +1232,12 @@ class PageIntro extends StatelessWidget {
 }
 
 class SectionHeader extends StatelessWidget {
-  const SectionHeader({super.key, required this.title, this.action});
+  const SectionHeader(
+      {super.key, required this.title, this.action, this.onAction});
 
   final String title;
   final String? action;
+  final VoidCallback? onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -510,191 +1245,9 @@ class SectionHeader extends StatelessWidget {
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         Text(title, style: Theme.of(context).textTheme.headlineMedium),
-        if (action != null) TextButton(onPressed: () {}, child: Text(action!)),
+        if (action != null)
+          TextButton(onPressed: onAction, child: Text(action!)),
       ],
-    );
-  }
-}
-
-class ServiceGrid extends StatelessWidget {
-  const ServiceGrid({super.key, this.limit});
-
-  final int? limit;
-
-  @override
-  Widget build(BuildContext context) {
-    final services = limit == null
-        ? groomingServices
-        : groomingServices.take(limit!).toList();
-
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final columns = constraints.maxWidth >= 980
-            ? 3
-            : constraints.maxWidth >= 640
-                ? 2
-                : 1;
-        final itemWidth = (constraints.maxWidth - (columns - 1) * 18) / columns;
-
-        return Wrap(
-          spacing: 18,
-          runSpacing: 18,
-          children: [
-            for (final service in services)
-              SizedBox(
-                width: itemWidth,
-                child: ServiceCard(service: service),
-              ),
-          ],
-        );
-      },
-    );
-  }
-}
-
-class ServiceCard extends StatelessWidget {
-  const ServiceCard({super.key, required this.service});
-
-  final GroomingService service;
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                SoftIcon(icon: service.icon),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        service.title,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      Text(
-                        service.duration,
-                        style: Theme.of(context).textTheme.labelSmall,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 18),
-            Text(
-              service.description,
-              style: Theme.of(context).textTheme.bodyMedium,
-            ),
-            const SizedBox(height: 18),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [for (final tag in service.tags) SmallTag(label: tag)],
-            ),
-            const SizedBox(height: 20),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    service.price,
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          color: AppTheme.primaryDeep,
-                        ),
-                  ),
-                ),
-                IconButton.filled(
-                  tooltip: 'Pesan ${service.title}',
-                  onPressed: () {},
-                  icon: const Icon(Icons.arrow_forward_rounded),
-                ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class ReservationTicket extends StatelessWidget {
-  const ReservationTicket({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(40),
-        border: Border.all(color: AppTheme.outline),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x145C3D2E),
-            blurRadius: 30,
-            offset: Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              PillLabel(icon: Icons.verified_rounded, label: 'Dikonfirmasi'),
-              Text(
-                '#PG-2418',
-                style: TextStyle(
-                  color: AppTheme.primaryDeep,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 22),
-          Text('Mochi', style: Theme.of(context).textTheme.headlineMedium),
-          const SizedBox(height: 4),
-          Text(
-            'Full Grooming Spa',
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 20),
-          const Divider(color: AppTheme.outline),
-          const SizedBox(height: 20),
-          const TicketRow(
-            icon: Icons.calendar_today_rounded,
-            label: 'Sabtu, 18 Mei 2026',
-          ),
-          const SizedBox(height: 12),
-          const TicketRow(
-            icon: Icons.schedule_rounded,
-            label: '10:00 - 12:00 WIB',
-          ),
-          const SizedBox(height: 12),
-          const TicketRow(icon: Icons.person_rounded, label: 'Groomer: Rani'),
-          const SizedBox(height: 22),
-          Container(
-            height: 84,
-            decoration: BoxDecoration(
-              color: AppTheme.container,
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: const Center(
-              child: Icon(
-                Icons.qr_code_2_rounded,
-                size: 56,
-                color: AppTheme.secondary,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -712,195 +1265,16 @@ class TicketRow extends StatelessWidget {
         Icon(icon, size: 18, color: AppTheme.secondary),
         const SizedBox(width: 10),
         Expanded(
-          child: Text(label, style: Theme.of(context).textTheme.labelLarge),
-        ),
-      ],
-    );
-  }
-}
-
-class BookingSteps extends StatelessWidget {
-  const BookingSteps({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    const steps = [
-      ('Pilih paket', Icons.spa_rounded),
-      ('Atur jadwal', Icons.calendar_month_rounded),
-      ('Isi data', Icons.pets_rounded),
-      ('Datang spa', Icons.check_circle_rounded),
-    ];
-
-    return Card(
-      color: AppTheme.container,
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Wrap(
-          spacing: 14,
-          runSpacing: 14,
-          children: [
-            for (var i = 0; i < steps.length; i++)
-              SizedBox(
-                width: 180,
-                child: Row(
-                  children: [
-                    CircleAvatar(
-                      backgroundColor:
-                          i == 0 ? AppTheme.primaryDeep : Colors.white,
-                      foregroundColor:
-                          i == 0 ? Colors.white : AppTheme.secondary,
-                      child: Icon(steps[i].$2, size: 20),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        steps[i].$1,
-                        style: Theme.of(context).textTheme.labelLarge,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class BookingTimeline extends StatelessWidget {
-  const BookingTimeline({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    const events = [
-      ('Booking diterima', 'Admin sudah menerima permintaan reservasi.', true),
-      ('Jadwal dikonfirmasi', 'Slot Sabtu pukul 10:00 WIB tersedia.', true),
-      ('Grooming diproses', 'Status akan diperbarui saat kucing tiba.', false),
-      ('Selesai', 'Tiket selesai setelah pembayaran dicatat.', false),
-    ];
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          children: [
-            for (var i = 0; i < events.length; i++) ...[
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    events[i].$3
-                        ? Icons.check_circle_rounded
-                        : Icons.circle_outlined,
-                    color: events[i].$3 ? AppTheme.success : AppTheme.outline,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          events[i].$1,
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          events[i].$2,
-                          style: Theme.of(context).textTheme.bodyMedium,
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              if (i != events.length - 1)
-                const Padding(
-                  padding: EdgeInsets.only(left: 11, top: 8, bottom: 8),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: SizedBox(
-                      height: 24,
-                      child: VerticalDivider(
-                        color: AppTheme.outline,
-                        thickness: 1.5,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class TemperamentChips extends StatefulWidget {
-  const TemperamentChips({super.key});
-
-  @override
-  State<TemperamentChips> createState() => _TemperamentChipsState();
-}
-
-class _TemperamentChipsState extends State<TemperamentChips> {
-  final Set<String> _selected = {'Tenang'};
-  final _items = const [
-    'Tenang',
-    'Aktif',
-    'Mudah cemas',
-    'Senior',
-    'Bulu panjang',
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 10,
-      runSpacing: 10,
-      children: [
-        for (final item in _items)
-          FilterChip(
-            label: Text(item),
-            selected: _selected.contains(item),
-            onSelected: (selected) {
-              setState(() {
-                if (selected) {
-                  _selected.add(item);
-                } else {
-                  _selected.remove(item);
-                }
-              });
-            },
-            selectedColor: AppTheme.primary,
-            backgroundColor: AppTheme.container,
-            checkmarkColor: Colors.white,
-            labelStyle: TextStyle(
-              color: _selected.contains(item) ? Colors.white : AppTheme.muted,
-              fontWeight: FontWeight.w700,
-            ),
-            shape: const StadiumBorder(
-              side: BorderSide(color: AppTheme.outline),
-            ),
-          ),
+            child: Text(label, style: Theme.of(context).textTheme.labelLarge)),
       ],
     );
   }
 }
 
 class CatProfileCard extends StatelessWidget {
-  const CatProfileCard({
-    super.key,
-    required this.name,
-    required this.breed,
-    required this.detail,
-    required this.icon,
-  });
+  const CatProfileCard({super.key, required this.cat});
 
-  final String name;
-  final String breed;
-  final String detail;
-  final IconData icon;
+  final CatProfile cat;
 
   @override
   Widget build(BuildContext context) {
@@ -912,13 +1286,13 @@ class CatProfileCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SoftIcon(icon: icon),
+              SoftIcon(icon: cat.icon),
               const SizedBox(height: 16),
-              Text(name, style: Theme.of(context).textTheme.headlineMedium),
+              Text(cat.name, style: Theme.of(context).textTheme.headlineMedium),
               const SizedBox(height: 4),
-              Text(breed, style: Theme.of(context).textTheme.labelLarge),
+              Text(cat.breed, style: Theme.of(context).textTheme.labelLarge),
               const SizedBox(height: 12),
-              Text(detail, style: Theme.of(context).textTheme.bodyMedium),
+              Text(cat.detail, style: Theme.of(context).textTheme.bodyMedium),
             ],
           ),
         ),
@@ -937,10 +1311,8 @@ class PillLabel extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: const ShapeDecoration(
-        color: AppTheme.accent,
-        shape: StadiumBorder(),
-      ),
+      decoration:
+          const ShapeDecoration(color: AppTheme.accent, shape: StadiumBorder()),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -963,10 +1335,8 @@ class SoftIcon extends StatelessWidget {
     return Container(
       width: 48,
       height: 48,
-      decoration: const BoxDecoration(
-        color: AppTheme.accent,
-        shape: BoxShape.circle,
-      ),
+      decoration:
+          const BoxDecoration(color: AppTheme.accent, shape: BoxShape.circle),
       child: Icon(icon, color: AppTheme.primaryDeep),
     );
   }
@@ -982,9 +1352,7 @@ class SmallTag extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: const ShapeDecoration(
-        color: AppTheme.container,
-        shape: StadiumBorder(),
-      ),
+          color: AppTheme.container, shape: StadiumBorder()),
       child: Text(label, style: Theme.of(context).textTheme.labelSmall),
     );
   }
@@ -1006,6 +1374,77 @@ class GroomingService {
   final String duration;
   final IconData icon;
   final List<String> tags;
+}
+
+class CatProfile {
+  const CatProfile({
+    required this.name,
+    required this.breed,
+    required this.detail,
+    required this.icon,
+  });
+
+  final String name;
+  final String breed;
+  final String detail;
+  final IconData icon;
+}
+
+class ReservationDraft {
+  const ReservationDraft({
+    required this.catName,
+    required this.service,
+    required this.date,
+    required this.time,
+    required this.groomer,
+    required this.note,
+  });
+
+  final String catName;
+  final GroomingService service;
+  final String date;
+  final String time;
+  final String groomer;
+  final String note;
+}
+
+class Reservation {
+  Reservation({
+    required this.id,
+    required this.catName,
+    required this.service,
+    required this.date,
+    required this.time,
+    required this.groomer,
+    required this.status,
+    this.note = '',
+  });
+
+  final String id;
+  final String catName;
+  final GroomingService service;
+  final String date;
+  final String time;
+  final String groomer;
+  final String note;
+  BookingStatus status;
+}
+
+enum BookingStatus {
+  waiting('Menunggu konfirmasi', 'Admin sudah menerima permintaan reservasi.'),
+  confirmed('Dikonfirmasi', 'Slot jadwal tersedia dan booking sudah dikunci.'),
+  inProgress('Diproses', 'Grooming sedang dikerjakan oleh groomer.'),
+  done('Selesai', 'Reservasi selesai dan siap dicatat pembayarannya.');
+
+  const BookingStatus(this.label, this.description);
+
+  final String label;
+  final String description;
+
+  BookingStatus get next {
+    if (this == BookingStatus.done) return this;
+    return BookingStatus.values[index + 1];
+  }
 }
 
 const groomingServices = [
