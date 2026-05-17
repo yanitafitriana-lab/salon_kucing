@@ -35,7 +35,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.pawsandglow.salonkucing"
+        applicationId = "com.ti24a4.app26"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
